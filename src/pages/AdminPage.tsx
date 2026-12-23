@@ -59,6 +59,7 @@ export function AdminPage() {
   useSEO({
     title: `Admin Panel | ${COMPANY.name}`,
     description: `Manage products and certifications for ${COMPANY.name}.`,
+    robots: 'noindex, nofollow',
   });
 
   const {

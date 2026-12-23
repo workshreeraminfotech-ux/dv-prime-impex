@@ -41,7 +41,9 @@ export function ProductDetailPage() {
           category: product.categoryName,
           description: product.overview,
           image: product.imageSrc
-            ? `${window.location.origin}${product.imageSrc}`
+            ? product.imageSrc.startsWith('http://') || product.imageSrc.startsWith('https://')
+              ? product.imageSrc
+              : `${window.location.origin}${product.imageSrc}`
             : undefined,
           brand: {
             '@type': 'Brand',

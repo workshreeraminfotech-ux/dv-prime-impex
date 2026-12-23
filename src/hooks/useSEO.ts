@@ -6,6 +6,7 @@ interface SEOOptions {
   keywords?: string;
   ogType?: 'website' | 'product';
   image?: string;
+  robots?: string;
   structuredData?: Record<string, unknown>;
 }
 
@@ -25,6 +26,7 @@ export function useSEO({
   keywords,
   ogType = 'website',
   image,
+  robots = 'index, follow',
   structuredData,
 }: SEOOptions) {
   const structuredJson = structuredData ? JSON.stringify(structuredData) : '';
@@ -34,6 +36,11 @@ export function useSEO({
 
     const currentUrl = window.location.href;
     const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    const absoluteImage = image
+      ? image.startsWith('http://') || image.startsWith('https://')
+        ? image
+        : `${window.location.origin}${image}`
+      : undefined;
 
     let canonical = document.querySelector('link[rel="canonical"]');
     if (!canonical) {
@@ -43,6 +50,7 @@ export function useSEO({
     }
     canonical.setAttribute('href', canonicalUrl);
 
+    upsertMeta('name', 'robots', robots);
     upsertMeta('name', 'description', description);
     if (keywords) {
       upsertMeta('name', 'keywords', keywords);
@@ -52,14 +60,14 @@ export function useSEO({
     upsertMeta('property', 'og:description', description);
     upsertMeta('property', 'og:type', ogType);
     upsertMeta('property', 'og:url', currentUrl);
-    if (image) {
-      upsertMeta('property', 'og:image', `${window.location.origin}${image}`);
+    if (absoluteImage) {
+      upsertMeta('property', 'og:image', absoluteImage);
     }
 
     upsertMeta('name', 'twitter:title', title);
     upsertMeta('name', 'twitter:description', description);
-    if (image) {
-      upsertMeta('name', 'twitter:image', `${window.location.origin}${image}`);
+    if (absoluteImage) {
+      upsertMeta('name', 'twitter:image', absoluteImage);
     }
 
     let scriptEl: HTMLScriptElement | null = null;
@@ -76,5 +84,5 @@ export function useSEO({
         scriptEl.parentNode.removeChild(scriptEl);
       }
     };
-  }, [title, description, keywords, ogType, image, structuredJson]);
+  }, [title, description, keywords, ogType, image, robots, structuredJson]);
 }
