@@ -14,7 +14,7 @@ export function CategoryCard({ category }: CategoryCardProps) {
         <PlaceholderVisual
           motif={category.motif}
           label={category.name}
-          imageSrc={category.assetSlot}
+          imageSrc={category.imageSrc || category.assetSlot}
           assetSlot={category.assetSlot}
           alt={`${category.name} — DV PRIME IMPEX Export Category`}
           aspectClass="aspect-[4/3]"

@@ -10,7 +10,7 @@ interface ImageFieldProps {
   placeholder?: string;
   darkPreview?: boolean;
   helperText?: string;
-  storageFolder?: 'products' | 'certifications';
+  storageFolder?: 'products' | 'categories' | 'certifications';
 }
 
 function readAndCompressImage(file: File): Promise<string> {
@@ -63,7 +63,7 @@ function readAndCompressImage(file: File): Promise<string> {
 
 async function uploadToFirebaseStorage(
   file: File,
-  folder: 'products' | 'certifications'
+  folder: 'products' | 'categories' | 'certifications'
 ): Promise<string> {
   if (!storage) throw new Error('Firebase Storage is not initialized.');
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').toLowerCase();

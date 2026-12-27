@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom';
 import { Mail, MapPin, MessageCircle } from 'lucide-react';
-import { CATEGORIES } from '../../data/categories';
+import { useCatalog } from '../../hooks/useCatalog';
 import { COMPANY, buildWhatsAppUrl } from '../../data/company';
 import { SocialLinks } from '../common/SocialLinks';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
 export function Footer() {
+  const { categories } = useCatalog();
   const whatsappHref = buildWhatsAppUrl(
     `Hello ${COMPANY.name}, I would like to discuss an agricultural export inquiry.`
   );
@@ -71,7 +72,7 @@ export function Footer() {
               Product Categories
             </h3>
             <ul className="mt-4 space-y-2 text-sm text-[#374151]">
-              {CATEGORIES.map((category) => (
+              {categories.map((category) => (
                 <li key={category.slug}>
                   <Link
                     to={`/products?category=${category.slug}`}

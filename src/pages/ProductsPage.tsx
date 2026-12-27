@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ClipboardList, Search, X } from 'lucide-react';
-import { CATEGORIES } from '../data/categories';
 import { COMPANY } from '../data/company';
 import { useSEO } from '../hooks/useSEO';
 import { useInquiry } from '../hooks/useInquiry';
@@ -14,7 +13,7 @@ export function ProductsPage() {
   const activeCategory = searchParams.get('category') || 'all';
   const [searchQuery, setSearchQuery] = useState('');
   const { items, openDrawer } = useInquiry();
-  const { products } = useCatalog();
+  const { categories, products } = useCatalog();
 
   useSEO({
     title: `Products Catalogue | ${COMPANY.name} — Agricultural Export Products`,
@@ -52,7 +51,7 @@ export function ProductsPage() {
     });
   }, [products, activeCategory, searchQuery]);
 
-  const activeCategoryObj = CATEGORIES.find((c) => c.slug === activeCategory);
+  const activeCategoryObj = categories.find((c) => c.slug === activeCategory);
 
   return (
     <>
@@ -140,7 +139,7 @@ export function ProductsPage() {
               All Categories
             </button>
 
-            {CATEGORIES.map((category) => (
+            {categories.map((category) => (
               <button
                 key={category.slug}
                 type="button"

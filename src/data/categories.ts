@@ -1,8 +1,10 @@
 export interface Category {
+  id?: string;
   slug: string;
   name: string;
   shortDescription: string;
   assetSlot: string;
+  imageSrc?: string;
   accentTone: 'navy' | 'green' | 'gold';
   motif:
     | 'spices'

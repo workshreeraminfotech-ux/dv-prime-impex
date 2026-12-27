@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import { CATEGORIES, type Category } from '../../data/categories';
+import type { Category } from '../../data/categories';
 import type { Product } from '../../data/products';
 import { slugify, type ProductInput } from '../../context/catalogStore';
+import { useCatalog } from '../../hooks/useCatalog';
 import { ImageField } from './ImageField';
 
 interface ProductFormModalProps {
@@ -19,11 +20,12 @@ export function ProductFormModal({
   onClose,
   onSave,
 }: ProductFormModalProps) {
+  const { categories } = useCatalog();
   const [name, setName] = useState(initialProduct?.name ?? '');
   const [slug, setSlug] = useState(initialProduct?.slug ?? '');
   const [slugTouched, setSlugTouched] = useState(Boolean(initialProduct));
   const [categorySlug, setCategorySlug] = useState<Category['slug']>(
-    initialProduct?.categorySlug ?? CATEGORIES[0].slug
+    initialProduct?.categorySlug ?? categories[0]?.slug ?? ''
   );
   const [shortSummary, setShortSummary] = useState(initialProduct?.shortSummary ?? '');
   const [overview, setOverview] = useState(initialProduct?.overview ?? '');
@@ -130,7 +132,7 @@ export function ProductFormModal({
                 onChange={(e) => setCategorySlug(e.target.value)}
                 className="w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm text-[#111827] focus:border-[#0B2B63] focus:outline-none"
               >
-                {CATEGORIES.map((category) => (
+                {categories.map((category) => (
                   <option key={category.slug} value={category.slug}>
                     {category.name}
                   </option>

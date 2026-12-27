@@ -1,6 +1,17 @@
 import { createContext } from 'react';
+import type { Category } from '../data/categories';
 import type { Product } from '../data/products';
 import type { CertificationItem } from '../data/certifications';
+
+export interface CategoryInput {
+  id?: string;
+  slug: string;
+  name: string;
+  shortDescription: string;
+  imageSrc?: string;
+  accentTone: Category['accentTone'];
+  motif: Category['motif'];
+}
 
 export interface ProductInput {
   id?: string;
@@ -26,16 +37,23 @@ export interface CertificationInput {
 export interface CatalogBackupData {
   version: 1;
   exportedAt: string;
+  categories?: Category[];
   products: Product[];
   certifications: CertificationItem[];
 }
 
 export interface CatalogContextValue {
+  categories: Category[];
   products: Product[];
   certifications: CertificationItem[];
   syncMode: 'firebase' | 'local';
   isLoading: boolean;
   firebaseError: string | null;
+  getCategoryBySlug: (slug: string) => Category | undefined;
+  addCategory: (input: CategoryInput) => Promise<Category>;
+  updateCategory: (currentSlug: string, input: CategoryInput) => Promise<void>;
+  deleteCategory: (slug: string) => Promise<void>;
+  resetCategories: () => Promise<void>;
   getProductBySlug: (slug: string) => Product | undefined;
   addProduct: (input: ProductInput) => Promise<Product>;
   updateProduct: (id: string, input: ProductInput) => Promise<void>;

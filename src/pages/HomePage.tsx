@@ -7,7 +7,7 @@ import {
   MessageCircle,
   Scale,
 } from 'lucide-react';
-import { CATEGORIES } from '../data/categories';
+import { useCatalog } from '../hooks/useCatalog';
 import { COMPANY, buildWhatsAppUrl } from '../data/company';
 import { useSEO } from '../hooks/useSEO';
 import { CategoryCard } from '../components/products/CategoryCard';
@@ -49,6 +49,7 @@ const WHY_CHOOSE_ITEMS = [
 ];
 
 export function HomePage() {
+  const { categories } = useCatalog();
   useSEO({
     title: 'DV PRIME IMPEX | Bringing India’s Finest Agricultural Products to the World',
     description:
@@ -151,7 +152,7 @@ export function HomePage() {
           </div>
 
           <div className="mt-8 grid gap-5 sm:mt-10 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-            {CATEGORIES.map((category) => (
+            {categories.map((category) => (
               <CategoryCard key={category.slug} category={category} />
             ))}
           </div>

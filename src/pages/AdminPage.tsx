@@ -13,6 +13,7 @@ import {
   Cloud,
   CloudOff,
   ExternalLink,
+  FolderKanban,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -24,21 +25,23 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { CATEGORIES } from '../data/categories';
+import type { Category } from '../data/categories';
 import { COMPANY } from '../data/company';
 import type { Product } from '../data/products';
 import type { CertificationItem } from '../data/certifications';
 import type {
+  CategoryInput,
   CertificationInput,
   ProductInput,
 } from '../context/catalogStore';
 import { useCatalog } from '../hooks/useCatalog';
 import { useSEO } from '../hooks/useSEO';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
+import { CategoryFormModal } from '../components/admin/CategoryFormModal';
 import { ProductFormModal } from '../components/admin/ProductFormModal';
 import { CertificationFormModal } from '../components/admin/CertificationFormModal';
 
-type AdminTab = 'overview' | 'products' | 'certificates';
+type AdminTab = 'overview' | 'categories' | 'products' | 'certificates';
 
 const ADMIN_SESSION_KEY = 'dv_prime_impex_admin_session';
 const ADMIN_PASSWORD_KEY = 'dv_prime_impex_admin_password';
@@ -63,9 +66,13 @@ export function AdminPage() {
   });
 
   const {
+    categories,
     products,
     certifications,
     syncMode,
+    addCategory,
+    updateCategory,
+    deleteCategory,
     addProduct,
     updateProduct,
     deleteProduct,
@@ -93,6 +100,11 @@ export function AdminPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Categories state
+  const [categorySearch, setCategorySearch] = useState('');
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+
   // Products state
   const [productSearch, setProductSearch] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('all');
@@ -105,9 +117,10 @@ export function AdminPage() {
 
   // Delete confirmation modal state
   const [confirmDelete, setConfirmDelete] = useState<{
-    kind: 'product' | 'certificate';
+    kind: 'category' | 'product' | 'certificate';
     id: string;
     label: string;
+    extraNote?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -159,7 +172,7 @@ export function AdminPage() {
         // Ignore storage errors
       }
     } else {
-      setLoginError('Incorrect password. Default password is "admin123".');
+      setLoginError('Incorrect password. Please try again.');
     }
   };
 
@@ -175,6 +188,17 @@ export function AdminPage() {
       // Ignore storage errors
     }
   };
+
+  const filteredCategories = useMemo(() => {
+    const q = categorySearch.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.slug.toLowerCase().includes(q) ||
+        c.shortDescription.toLowerCase().includes(q)
+    );
+  }, [categories, categorySearch]);
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
@@ -198,6 +222,18 @@ export function AdminPage() {
     }
     return map;
   }, [products]);
+
+  const handleSaveCategory = async (input: CategoryInput) => {
+    if (editingCategory) {
+      await updateCategory(editingCategory.slug, input);
+      showToast(`Updated category "${input.name}".`);
+    } else {
+      await addCategory(input);
+      showToast(`Added category "${input.name}".`);
+    }
+    setCategoryModalOpen(false);
+    setEditingCategory(null);
+  };
 
   const handleSaveProduct = async (input: ProductInput) => {
     try {
@@ -234,7 +270,13 @@ export function AdminPage() {
   const executeConfirmedAction = async () => {
     if (!confirmDelete) return;
     try {
-      if (confirmDelete.kind === 'product') {
+      if (confirmDelete.kind === 'category') {
+        await deleteCategory(confirmDelete.id);
+        if (productCategoryFilter === confirmDelete.id) {
+          setProductCategoryFilter('all');
+        }
+        showToast(`Deleted category "${confirmDelete.label}".`);
+      } else if (confirmDelete.kind === 'product') {
         await deleteProduct(confirmDelete.id);
         showToast(`Deleted product "${confirmDelete.label}".`);
       } else if (confirmDelete.kind === 'certificate') {
@@ -319,15 +361,6 @@ export function AdminPage() {
             </button>
           </form>
 
-          {!isFirebaseConfigured && (
-            <div className="mt-5 rounded-lg border border-[#E5E7EB] bg-[#F7F8F5] px-4 py-3 text-center text-xs text-[#4B5563]">
-              Default local password: <code className="font-bold text-[#0B2B63]">admin123</code>
-              <span className="mt-1 block text-[11px] text-[#6B7280]">
-                Add Firebase keys in <code>.env.local</code> to switch to real Firebase Auth &amp; Firestore.
-              </span>
-            </div>
-          )}
-
           <div className="mt-5 text-center">
             <Link
               to="/"
@@ -343,6 +376,7 @@ export function AdminPage() {
 
   const tabs: Array<{ id: AdminTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'overview', label: 'Overview', shortLabel: 'Home', icon: LayoutDashboard },
+    { id: 'categories', label: `Categories (${categories.length})`, shortLabel: 'Categories', icon: FolderKanban },
     { id: 'products', label: `Products (${products.length})`, shortLabel: 'Products', icon: Package },
     { id: 'certificates', label: `Certificates (${certifications.length})`, shortLabel: 'Certs', icon: Award },
   ];
@@ -376,7 +410,7 @@ export function AdminPage() {
                 {syncMode === 'firebase' ? 'Firebase Live' : 'Local Mode'}
               </span>
               <p className="hidden text-[11px] text-[#6B7280] sm:block">
-                Products &amp; Certifications Manager
+                Categories, Products &amp; Certifications Manager
               </p>
             </div>
           </div>
@@ -455,7 +489,7 @@ export function AdminPage() {
         aria-label="Mobile admin navigation"
         className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#E5E7EB] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(11,43,99,0.06)] backdrop-blur-md md:hidden"
       >
-        <div className="grid grid-cols-3">
+        <div className="grid grid-cols-4">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -543,15 +577,19 @@ export function AdminPage() {
                     Categories
                   </p>
                   <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#15952F]/10 text-[#15952F]">
-                    <LayoutDashboard className="h-5 w-5" />
+                    <FolderKanban className="h-5 w-5" />
                   </div>
                 </div>
                 <p className="mt-3 font-display text-3xl font-extrabold text-[#0B2B63]">
-                  {CATEGORIES.length}
+                  {categories.length}
                 </p>
-                <p className="mt-3 text-xs text-[#6B7280]">
-                  Active export categories
-                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('categories')}
+                  className="mt-3 text-xs font-semibold text-[#15952F] hover:underline"
+                >
+                  Manage Categories &rarr;
+                </button>
               </div>
 
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-2xs">
@@ -583,9 +621,21 @@ export function AdminPage() {
                   Quick Actions
                 </h2>
                 <p className="mt-1 text-sm text-[#6B7280]">
-                  Add a new product or upload a new registration certificate in seconds.
+                  Add a new category, product, or upload a registration certificate in seconds.
                 </p>
                 <div className="mt-5 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCategory(null);
+                      setActiveTab('categories');
+                      setCategoryModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-md border border-[#0B2B63]/25 bg-[#F7F8F5] px-4 py-2.5 text-sm font-semibold text-[#0B2B63] transition-colors hover:border-[#0B2B63] hover:bg-white"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add Category</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -618,7 +668,7 @@ export function AdminPage() {
                   Products by Category
                 </h2>
                 <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {CATEGORIES.map((category) => (
+                  {categories.map((category) => (
                     <button
                       key={category.slug}
                       type="button"
@@ -637,6 +687,220 @@ export function AdminPage() {
                     </button>
                   ))}
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* CATEGORIES TAB */}
+        {activeTab === 'categories' && (
+          <div className="space-y-5">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <h1 className="font-display text-2xl font-bold text-[#0B2B63]">
+                  Manage Categories
+                </h1>
+                <p className="text-sm text-[#6B7280]">
+                  Add, edit, or remove product categories shown across the Home page, Footer, and Products filters.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCategoryModalOpen(true);
+                }}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#0B2B63] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#071E47] sm:w-auto"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Add New Category</span>
+              </button>
+            </div>
+
+            {/* Search */}
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+                <input
+                  type="search"
+                  value={categorySearch}
+                  onChange={(e) => setCategorySearch(e.target.value)}
+                  placeholder="Search by category name, slug, or description..."
+                  className="w-full rounded-md border border-[#E5E7EB] py-2 pr-3 pl-9 text-sm focus:border-[#0B2B63] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Mobile Categories Cards */}
+            <div className="space-y-3 md:hidden">
+              {filteredCategories.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-white p-8 text-center text-sm text-[#6B7280]">
+                  No categories match your search.
+                </div>
+              ) : (
+                filteredCategories.map((category) => {
+                  const count = categoryCounts.get(category.slug) ?? 0;
+                  return (
+                    <div
+                      key={category.slug}
+                      className="rounded-xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F7F8F5]">
+                          {category.imageSrc || category.assetSlot ? (
+                            <img
+                              src={category.imageSrc || category.assetSlot}
+                              alt={category.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <FolderKanban className="h-6 w-6 text-[#9CA3AF]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="inline-block rounded-full bg-[#F7F8F5] px-2 py-0.5 text-[10px] font-semibold text-[#15952F]">
+                            {count} {count === 1 ? 'product' : 'products'}
+                          </span>
+                          <p className="mt-1 truncate font-display text-sm font-bold text-[#0B2B63]">
+                            {category.name}
+                          </p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-[#6B7280]">
+                            {category.shortDescription}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCategory(category);
+                            setCategoryModalOpen(true);
+                          }}
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-semibold text-[#0B2B63] transition-colors active:bg-[#F7F8F5]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmDelete({
+                              kind: 'category',
+                              id: category.slug,
+                              label: category.name,
+                              extraNote:
+                                count > 0
+                                  ? `${count} product${count === 1 ? '' : 's'} currently use this category. They will stay in the catalogue but won't appear under this filter until reassigned.`
+                                  : undefined,
+                            })
+                          }
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition-colors active:bg-red-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Categories Table */}
+            <div className="hidden overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xs md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-sm">
+                  <thead className="border-b border-[#E5E7EB] bg-[#F7F8F5] text-xs font-bold tracking-wider text-[#0B2B63] uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Category</th>
+                      <th className="px-4 py-3">Slug</th>
+                      <th className="px-4 py-3">Products</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5E7EB]">
+                    {filteredCategories.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-12 text-center text-sm text-[#6B7280]">
+                          No categories match your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredCategories.map((category) => {
+                        const count = categoryCounts.get(category.slug) ?? 0;
+                        return (
+                          <tr key={category.slug} className="transition-colors hover:bg-[#FAF9F5]">
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-12 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#E5E7EB] bg-[#F7F8F5]">
+                                  {category.imageSrc || category.assetSlot ? (
+                                    <img
+                                      src={category.imageSrc || category.assetSlot}
+                                      alt={category.name}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <FolderKanban className="h-5 w-5 text-[#9CA3AF]" />
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-[#0B2B63]">
+                                    {category.name}
+                                  </p>
+                                  <p className="line-clamp-1 max-w-sm text-xs text-[#6B7280]">
+                                    {category.shortDescription}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-xs text-[#6B7280]">
+                              {category.slug}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-block rounded-full bg-[#F7F8F5] px-2.5 py-1 text-xs font-semibold text-[#15952F]">
+                                {count}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCategory(category);
+                                    setCategoryModalOpen(true);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B2B63] transition-colors hover:border-[#0B2B63] hover:bg-[#F7F8F5]"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDelete({
+                                      kind: 'category',
+                                      id: category.slug,
+                                      label: category.name,
+                                      extraNote:
+                                        count > 0
+                                          ? `${count} product${count === 1 ? '' : 's'} currently use this category. They will stay in the catalogue but won't appear under this filter until reassigned.`
+                                          : undefined,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -686,7 +950,7 @@ export function AdminPage() {
                 className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#111827] focus:border-[#0B2B63] focus:outline-none"
               >
                 <option value="all">All Categories ({products.length})</option>
-                {CATEGORIES.map((category) => (
+                {categories.map((category) => (
                   <option key={category.slug} value={category.slug}>
                     {category.name} ({categoryCounts.get(category.slug) ?? 0})
                   </option>
@@ -955,6 +1219,18 @@ export function AdminPage() {
       </main>
 
       {/* Modals */}
+      {categoryModalOpen && (
+        <CategoryFormModal
+          key={editingCategory?.slug ?? 'new-category'}
+          initialCategory={editingCategory}
+          onClose={() => {
+            setCategoryModalOpen(false);
+            setEditingCategory(null);
+          }}
+          onSave={handleSaveCategory}
+        />
+      )}
+
       {productModalOpen && (
         <ProductFormModal
           key={editingProduct?.id ?? 'new-product'}
@@ -999,6 +1275,11 @@ export function AdminPage() {
                   Are you sure you want to delete{' '}
                   <strong className="text-[#111827]">{confirmDelete.label}</strong>?
                 </p>
+                {confirmDelete.extraNote && (
+                  <p className="mt-2 rounded-lg border border-[#C99A19]/30 bg-[#F7F1DF] px-3 py-2 text-xs text-[#7C5C08]">
+                    {confirmDelete.extraNote}
+                  </p>
+                )}
               </div>
             </div>
 

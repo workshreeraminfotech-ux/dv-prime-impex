@@ -7,7 +7,7 @@ import {
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { getCategoryBySlug } from '../data/categories';
+import { CATEGORIES, type Category } from '../data/categories';
 import { PRODUCTS, type Product } from '../data/products';
 import {
   DEFAULT_CERTIFICATIONS,
@@ -18,13 +18,16 @@ import {
   CatalogContext,
   slugify,
   type CatalogBackupData,
+  type CategoryInput,
   type CertificationInput,
   type ProductInput,
 } from './catalogStore';
 
+const CATEGORIES_STORAGE_KEY = 'dv_prime_impex_categories_v1';
 const PRODUCTS_STORAGE_KEY = 'dv_prime_impex_products_v1';
 const CERTS_STORAGE_KEY = 'dv_prime_impex_certifications_v1';
 
+const CATEGORIES_COLLECTION = 'categories';
 const PRODUCTS_COLLECTION = 'products';
 const CERTS_COLLECTION = 'certifications';
 
@@ -32,8 +35,30 @@ function stripUndefined<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj)) as T;
 }
 
-function buildProductFromInput(input: ProductInput, existing?: Product): Product {
-  const category = getCategoryBySlug(input.categorySlug);
+function buildCategoryFromInput(input: CategoryInput, existing?: Category): Category {
+  const cleanSlug = slugify(input.slug || input.name) || `category-${Date.now()}`;
+  const imageSrc = input.imageSrc?.trim() || undefined;
+  const assetSlot =
+    imageSrc || existing?.assetSlot || `/assets/images/categories/${cleanSlug}.jpg`;
+
+  return {
+    id: existing?.id || input.id || cleanSlug,
+    slug: cleanSlug,
+    name: input.name.trim(),
+    shortDescription: input.shortDescription.trim(),
+    assetSlot,
+    imageSrc,
+    accentTone: input.accentTone || existing?.accentTone || 'navy',
+    motif: input.motif || existing?.motif || 'general',
+  };
+}
+
+function buildProductFromInput(
+  input: ProductInput,
+  categoriesList: Category[],
+  existing?: Product
+): Product {
+  const category = categoriesList.find((c) => c.slug === input.categorySlug);
   const cleanSlug = slugify(input.slug || input.name) || `product-${Date.now()}`;
   const id = existing?.id || input.id || `${cleanSlug}-${Date.now().toString(36)}`;
   const imageSrc = input.imageSrc?.trim() || undefined;
@@ -77,6 +102,17 @@ function buildProductFromInput(input: ProductInput, existing?: Product): Product
   };
 }
 
+function loadLocalCategories(): Category[] {
+  try {
+    const saved = localStorage.getItem(CATEGORIES_STORAGE_KEY);
+    if (!saved) return CATEGORIES;
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) && parsed.length > 0 ? (parsed as Category[]) : CATEGORIES;
+  } catch {
+    return CATEGORIES;
+  }
+}
+
 function loadLocalProducts(): Product[] {
   try {
     const saved = localStorage.getItem(PRODUCTS_STORAGE_KEY);
@@ -100,6 +136,9 @@ function loadLocalCertifications(): CertificationItem[] {
 }
 
 export function CatalogProvider({ children }: { children: React.ReactNode }) {
+  const [categories, setCategories] = useState<Category[]>(() =>
+    isFirebaseConfigured ? CATEGORIES : loadLocalCategories()
+  );
   const [products, setProducts] = useState<Product[]>(() =>
     isFirebaseConfigured ? PRODUCTS : loadLocalProducts()
   );
@@ -110,6 +149,15 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
 
   // Sync to localStorage only in local mode
+  useEffect(() => {
+    if (isFirebaseConfigured) return;
+    try {
+      localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [categories]);
+
   useEffect(() => {
     if (isFirebaseConfigured) return;
     try {
@@ -132,13 +180,44 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isFirebaseConfigured || !db) return;
 
+    let categoriesLoaded = false;
     let productsLoaded = false;
     let certsLoaded = false;
     const markDone = () => {
-      if (productsLoaded && certsLoaded) {
+      if (categoriesLoaded && productsLoaded && certsLoaded) {
         setIsLoading(false);
       }
     };
+
+    const unsubCategories = onSnapshot(
+      collection(db, CATEGORIES_COLLECTION),
+      (snapshot) => {
+        if (!snapshot.empty) {
+          const items = snapshot.docs.map((d) => {
+            const data = d.data() as Category & { order?: number };
+            return { ...data, id: data.id || d.id, slug: data.slug || d.id };
+          });
+          items.sort((a, b) => {
+            const oa = (a as Category & { order?: number }).order ?? Number.MAX_SAFE_INTEGER;
+            const ob = (b as Category & { order?: number }).order ?? Number.MAX_SAFE_INTEGER;
+            if (oa !== ob) return oa - ob;
+            return a.name.localeCompare(b.name);
+          });
+          setCategories(items);
+        } else {
+          setCategories(CATEGORIES);
+        }
+        setFirebaseError(null);
+        categoriesLoaded = true;
+        markDone();
+      },
+      (err) => {
+        console.error('Firestore categories listener error:', err);
+        setFirebaseError(err.message);
+        categoriesLoaded = true;
+        markDone();
+      }
+    );
 
     const unsubProducts = onSnapshot(
       collection(db, PRODUCTS_COLLECTION),
@@ -202,16 +281,137 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     );
 
     return () => {
+      unsubCategories();
       unsubProducts();
       unsubCerts();
     };
   }, []);
 
+  const getCategoryBySlug = (slug: string) =>
+    categories.find((c) => c.slug === slug);
+
+  const addCategory = async (input: CategoryInput): Promise<Category> => {
+    const cleanSlug = slugify(input.slug || input.name) || `category-${Date.now()}`;
+    if (categories.some((c) => c.slug === cleanSlug)) {
+      throw new Error(`A category with slug "${cleanSlug}" already exists.`);
+    }
+    const created = buildCategoryFromInput({ ...input, slug: cleanSlug });
+    if (isFirebaseConfigured && db) {
+      await setDoc(
+        doc(db, CATEGORIES_COLLECTION, created.id || created.slug),
+        stripUndefined({
+          ...created,
+          order: categories.length,
+          updatedAt: new Date().toISOString(),
+        })
+      );
+    } else {
+      setCategories((prev) => [...prev, created]);
+    }
+    return created;
+  };
+
+  const updateCategory = async (
+    currentSlug: string,
+    input: CategoryInput
+  ): Promise<void> => {
+    const existing = categories.find((c) => c.slug === currentSlug);
+    const nextSlug = slugify(input.slug || input.name) || currentSlug;
+    if (
+      nextSlug !== currentSlug &&
+      categories.some((c) => c.slug === nextSlug)
+    ) {
+      throw new Error(`A category with slug "${nextSlug}" already exists.`);
+    }
+    const updated = buildCategoryFromInput({ ...input, slug: nextSlug }, existing);
+    const docId = existing?.id || currentSlug;
+    const affectedProducts = products.filter((p) => p.categorySlug === currentSlug);
+
+    if (isFirebaseConfigured && db) {
+      const firestore = db;
+      const batch = writeBatch(firestore);
+      batch.set(
+        doc(firestore, CATEGORIES_COLLECTION, docId),
+        stripUndefined({
+          ...updated,
+          id: docId,
+          updatedAt: new Date().toISOString(),
+        }),
+        { merge: true }
+      );
+      affectedProducts.forEach((product) => {
+        batch.set(
+          doc(firestore, PRODUCTS_COLLECTION, product.id),
+          stripUndefined({
+            ...product,
+            categorySlug: updated.slug,
+            categoryName: updated.name,
+            motif: updated.motif,
+            accentTone: updated.accentTone,
+            updatedAt: new Date().toISOString(),
+          }),
+          { merge: true }
+        );
+      });
+      await batch.commit();
+    } else {
+      setCategories((prev) =>
+        prev.map((item) => (item.slug === currentSlug ? updated : item))
+      );
+      if (affectedProducts.length > 0) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.categorySlug === currentSlug
+              ? {
+                  ...p,
+                  categorySlug: updated.slug,
+                  categoryName: updated.name,
+                  motif: updated.motif,
+                  accentTone: updated.accentTone,
+                }
+              : p
+          )
+        );
+      }
+    }
+  };
+
+  const deleteCategory = async (slug: string): Promise<void> => {
+    const existing = categories.find((c) => c.slug === slug);
+    const docId = existing?.id || slug;
+    if (isFirebaseConfigured && db) {
+      await deleteDoc(doc(db, CATEGORIES_COLLECTION, docId));
+    } else {
+      setCategories((prev) => prev.filter((item) => item.slug !== slug));
+    }
+  };
+
+  const resetCategories = async (): Promise<void> => {
+    if (isFirebaseConfigured && db) {
+      const firestore = db;
+      const batch = writeBatch(firestore);
+      CATEGORIES.forEach((category, idx) => {
+        batch.set(
+          doc(firestore, CATEGORIES_COLLECTION, category.id || category.slug),
+          stripUndefined({
+            ...category,
+            id: category.id || category.slug,
+            order: idx,
+            updatedAt: new Date().toISOString(),
+          })
+        );
+      });
+      await batch.commit();
+    } else {
+      setCategories(CATEGORIES);
+    }
+  };
+
   const getProductBySlug = (slug: string) =>
     products.find((p) => p.slug === slug);
 
   const addProduct = async (input: ProductInput): Promise<Product> => {
-    const created = buildProductFromInput(input);
+    const created = buildProductFromInput(input, categories);
     if (isFirebaseConfigured && db) {
       await setDoc(
         doc(db, PRODUCTS_COLLECTION, created.id),
@@ -229,7 +429,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
 
   const updateProduct = async (id: string, input: ProductInput): Promise<void> => {
     const existing = products.find((p) => p.id === id);
-    const updated = buildProductFromInput(input, existing);
+    const updated = buildProductFromInput(input, categories, existing);
     if (isFirebaseConfigured && db) {
       await setDoc(
         doc(db, PRODUCTS_COLLECTION, id),
@@ -352,6 +552,17 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     }
     const firestore = db;
     const batch = writeBatch(firestore);
+    CATEGORIES.forEach((category, idx) => {
+      batch.set(
+        doc(firestore, CATEGORIES_COLLECTION, category.id || category.slug),
+        stripUndefined({
+          ...category,
+          id: category.id || category.slug,
+          order: idx,
+          updatedAt: new Date().toISOString(),
+        })
+      );
+    });
     PRODUCTS.forEach((product, idx) => {
       batch.set(
         doc(firestore, PRODUCTS_COLLECTION, product.id),
@@ -367,13 +578,14 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     await batch.commit();
     return {
       ok: true,
-      message: `Synced ${PRODUCTS.length} products and ${DEFAULT_CERTIFICATIONS.length} certificates to Firebase Firestore.`,
+      message: `Synced ${CATEGORIES.length} categories, ${PRODUCTS.length} products and ${DEFAULT_CERTIFICATIONS.length} certificates to Firebase Firestore.`,
     };
   };
 
   const exportBackup = (): CatalogBackupData => ({
     version: 1,
     exportedAt: new Date().toISOString(),
+    categories,
     products,
     certifications,
   });
@@ -382,9 +594,23 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     if (!data || !Array.isArray(data.products) || !Array.isArray(data.certifications)) {
       return { ok: false, message: 'Invalid backup file format.' };
     }
+    const nextCategories = Array.isArray(data.categories) ? data.categories : categories;
     if (isFirebaseConfigured && db) {
       const firestore = db;
       const batch = writeBatch(firestore);
+      if (Array.isArray(data.categories)) {
+        data.categories.forEach((category, idx) => {
+          batch.set(
+            doc(firestore, CATEGORIES_COLLECTION, category.id || category.slug),
+            stripUndefined({
+              ...category,
+              id: category.id || category.slug,
+              order: idx,
+              updatedAt: new Date().toISOString(),
+            })
+          );
+        });
+      }
       data.products.forEach((product, idx) => {
         batch.set(
           doc(firestore, PRODUCTS_COLLECTION, product.id),
@@ -399,16 +625,20 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
       });
       await batch.commit();
     } else {
+      if (Array.isArray(data.categories)) {
+        setCategories(data.categories);
+      }
       setProducts(data.products);
       setCertifications(data.certifications);
     }
     return {
       ok: true,
-      message: `Imported ${data.products.length} products and ${data.certifications.length} certificates.`,
+      message: `Imported ${nextCategories.length} categories, ${data.products.length} products and ${data.certifications.length} certificates.`,
     };
   };
 
   const resetAll = async () => {
+    await resetCategories();
     await resetProducts();
     await resetCertifications();
   };
@@ -416,11 +646,17 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   return (
     <CatalogContext.Provider
       value={{
+        categories,
         products,
         certifications,
         syncMode: isFirebaseConfigured ? 'firebase' : 'local',
         isLoading,
         firebaseError,
+        getCategoryBySlug,
+        addCategory,
+        updateCategory,
+        deleteCategory,
+        resetCategories,
         getProductBySlug,
         addProduct,
         updateProduct,

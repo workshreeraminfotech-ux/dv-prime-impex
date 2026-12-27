@@ -87,11 +87,11 @@ export function AboutPage() {
                 <div className="overflow-hidden rounded-lg sm:rounded-xl">
                   <PlaceholderVisual
                     motif="facility"
-                    label="DV PRIME IMPEX Corporate Office"
-                    imageSrc="/assets/images/about/dv-prime-office.jpg"
-                    assetSlot="/assets/images/about/dv-prime-office.jpg"
-                    alt="DV PRIME IMPEX corporate office and export container logistics"
-                    aspectClass="aspect-[16/10]"
+                    label="DV PRIME IMPEX Global Trade Operations"
+                    imageSrc="/assets/images/about/dv-prime-about-brand.jpg"
+                    assetSlot="/assets/images/about/dv-prime-about-brand.jpg"
+                    alt="DV PRIME IMPEX import and export global logistics — air, sea, and road freight"
+                    aspectClass="aspect-square"
                   />
                 </div>
               </div>
