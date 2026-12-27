@@ -176,6 +176,22 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     }
   }, [certifications]);
 
+  // Sync changes across open browser tabs in local mode
+  useEffect(() => {
+    if (isFirebaseConfigured) return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === CATEGORIES_STORAGE_KEY) {
+        setCategories(loadLocalCategories());
+      } else if (event.key === PRODUCTS_STORAGE_KEY) {
+        setProducts(loadLocalProducts());
+      } else if (event.key === CERTS_STORAGE_KEY) {
+        setCertifications(loadLocalCertifications());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   // Real-time Cloud Firestore listeners when configured
   useEffect(() => {
     if (!isFirebaseConfigured || !db) return;
