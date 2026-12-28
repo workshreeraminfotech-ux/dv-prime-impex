@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Copy,
+  ExternalLink,
   Mail,
   MapPin,
   MessageCircle,
@@ -269,9 +270,9 @@ export function ContactPage() {
                 </div>
               </div>
 
-              {/* Location / Map Placeholder */}
+              {/* Location / Interactive Map */}
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display text-sm font-bold text-[#0B2B63]">
                     Location &amp; Export Origin
                   </h3>
@@ -280,16 +281,31 @@ export function ContactPage() {
                   </span>
                 </div>
 
-                <div className="bg-trade-grid mt-4 flex aspect-[16/10] flex-col items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#F7F8F5] p-6 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0B2B63] text-white shadow-sm">
-                    <MapPin className="h-6 w-6" />
-                  </div>
-                  <p className="mt-3 font-display text-base font-bold text-[#0B2B63]">
+                <div className="mt-4 overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F7F8F5]">
+                  <iframe
+                    title={`${COMPANY.name} Location — ${COMPANY.location}`}
+                    src={`https://maps.google.com/maps?q=${encodeURIComponent(COMPANY.location)}&t=&z=12&ie=UTF8&iwloc=&output=embed`}
+                    className="aspect-[16/10] w-full border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    allowFullScreen
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#4B5563]">
+                    <MapPin className="h-3.5 w-3.5 text-[#15952F]" />
                     {COMPANY.location}
-                  </p>
-                  <p className="mt-1 max-w-xs text-xs text-[#4B5563]">
-                    Interactive map embed placeholder — can be connected to Google Maps coordinates prior to domain launch.
-                  </p>
+                  </span>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(COMPANY.location)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#0B2B63] hover:text-[#15952F]"
+                  >
+                    <span>Open in Google Maps</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
                 </div>
               </div>
             </div>
