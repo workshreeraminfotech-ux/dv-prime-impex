@@ -136,16 +136,7 @@ export function Footer() {
           <p>
             &copy; {CURRENT_YEAR} {COMPANY.name}. All Rights Reserved.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <p>{COMPANY.businessType} &bull; {COMPANY.location}</p>
-            <span className="text-white/40">|</span>
-            <Link
-              to="/admin"
-              className="text-white/70 underline-offset-2 transition-colors hover:text-[#C99A19] hover:underline"
-            >
-              Admin Panel
-            </Link>
-          </div>
+          <p>{COMPANY.businessType} &bull; {COMPANY.location}</p>
         </div>
       </div>
     </footer>
